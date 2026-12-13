@@ -5,7 +5,7 @@ export interface Controls { throttle: number; brake: number; steer: number } // 
 // spin: yaw rate (rad/s) while spun out, 0 when driving; slip: the direction it slides in meanwhile
 export interface CarState { x: number; z: number; heading: number; speed: number; steer: number; power: number; grip: number; spin: number; slip: number }
 
-const WHEELBASE = 3.6;
+export const WHEELBASE = 3.4;
 const POWER = 940;        // W per kg: ~750 kW / 800 kg
 const TRACTION = 12;      // m/s² launch limit
 const DRAG = 0.0012;      // per m of v²; gives ~330 km/h top speed

@@ -217,3 +217,12 @@ test('Spa\'s woods are Blender-built spruce and beech: detailed near the camera,
   expect(lods.palm_hi ?? 0).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('a returning player can start a 2026 Cadillac race from the Quick Race menu', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('herbie-f1-career', '{"team":"Alfa Romeo"}'));
+  await page.goto('/?countdown=0');
+  await expect(page.getByRole('button', { name: 'Career', exact: true })).toHaveCount(0);
+  await pickRace(page, { track: 'Monaco', team: 'Cadillac', driver: 'Valtteri Bottas' });
+  await expect(page.locator('#pos')).toContainText('/22');
+  await expect(page.locator('#rows')).toContainText('BOT');
+});

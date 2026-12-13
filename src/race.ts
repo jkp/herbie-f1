@@ -105,14 +105,12 @@ export const DIFFICULTIES = [
   { name: 'Legendary', pace: 0.98, assist: NONE, pit: 'call', crash: ALL },
 ] as const;
 
-/** The 2022 grid, quickest first; the player takes `player`'s seat and keeps that car's grid slot. `size` trims the field. */
+/** The 2026 grid, quickest first; the player takes `player`'s seat and keeps that car's grid slot. `size` trims the field. */
 export function createRace(track: Track, o: {
   laps: number; countdown: number; player: string; size?: number; difficulty?: number; tyre?: number; weather?: number; // player's starting compound; index into WEATHER
-  rookie?: { name: string; code: string; number: number; replaces: string }; // career driver taking a seat
 }): Race {
-  const difficulty = o.difficulty ?? 3, rk = o.rookie;
-  const drivers = DRIVERS.map(d => d.code === rk?.replaces ? { ...d, name: rk.name, code: rk.code, number: rk.number } : d);
-  const field = [...drivers].sort((a, b) => b.team.pace * b.skill - a.team.pace * a.skill);
+  const difficulty = o.difficulty ?? 3;
+  const field = [...DRIVERS].sort((a, b) => b.team.pace * b.skill - a.team.pace * a.skill);
   let entrants = field.slice(0, o.size ?? field.length);
   if (!entrants.some(d => d.code === o.player)) entrants = [...entrants.slice(0, -1), field.find(d => d.code === o.player)!];
   const racers: Racer[] = entrants.map((d, k) => {
@@ -167,10 +165,8 @@ export function stepRace(race: Race, dt: number, player: Controls) {
     if (r.isPlayer) ctl.steer += r.damage * 0.12; // a bent wing pulls to one side
     const onTarmac = Math.abs(r.lateral) <= edge + 1 || r.inPitLane || inPitMouth(race, r.s, r.lateral);
     const spinning = r.car.spin !== 0;
-    const slide = stepCar(r.car, ctl, dt, onTarmac ? 'track' : 'grass');
-    // asking too much of the grass at speed spins you round; the AI now and then lose it in a corner, more in the wet
-    if (!spinning && rules(r).spin && r.car.speed > 25 && !onTarmac && slide > 1.6) startSpin(r.car, ctl.steer);
-    if (!spinning && !r.isPlayer && !race.safety && r.car.speed > 25 && track.curvature[r.i] > 0.008
+    stepCar(r.car, ctl, dt, onTarmac ? 'track' : 'grass');
+    if (onTarmac && !spinning && !r.isPlayer && !race.safety && r.car.speed > 25 && track.curvature[r.i] > 0.008
       && random(race) < MISTAKE_RATE * (race.grip < 1 ? 4 : 1) * dt) startSpin(r.car, random(race) - 0.5);
     holdBehindSafetyCar(race, r);
     if (r.punctured) r.car.speed = Math.min(r.car.speed, 25);

@@ -1,4 +1,4 @@
-import { GRIP_AERO, GRIP_BASE, brakeDecel, maxSteerAngle, type Controls } from './car';
+import { WHEELBASE, GRIP_AERO, GRIP_BASE, brakeDecel, maxSteerAngle, type Controls } from './car';
 import { pointAt, wrapAngle, type Track } from './track';
 import { PIT, boxAt, type Race, type Racer } from './race';
 import { TEAMS } from './grid';
@@ -27,7 +27,7 @@ export function pursuitSteer(r: Racer, race: Race, laneAt: number | ((s: number)
   const err = wrapAngle(Math.atan2(tz - c.z, tx - c.x) - c.heading);
   const ld = Math.hypot(tx - c.x, tz - c.z);
   if (Math.abs(err) > Math.PI / 2) return Math.sign(err); // facing the wrong way (after a spin): full lock to turn round
-  const delta = Math.atan(3.6 * 2 * Math.sin(err) / ld);
+  const delta = Math.atan(WHEELBASE * 2 * Math.sin(err) / ld);
   return Math.max(-1, Math.min(1, delta / maxSteerAngle(c.speed)));
 }
 

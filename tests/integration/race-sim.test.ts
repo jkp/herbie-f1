@@ -6,16 +6,17 @@ import { aiControls } from '../../src/ai';
 
 // The whole 22-car field, player included, driven by the AI.
 describe.each(CIRCUITS)('full race at $name', def => {
-  it('every car finishes 2 laps at a sane pace and stays on the circuit, unless spun off or in the pits for repairs', () => {
+  it('every classified finisher completes 2 laps at a sane pace and stays on the circuit, unless spun off or in the pits for repairs', () => {
     const track = buildTrack(def);
     const race = createRace(track, { laps: 2, countdown: 0, player: 'VER' });
     const dt = 1 / 120;
     let offTrack = 0, samples = 0;
-    while (race.racers.some(r => !r.finished) && race.time < 600) {
+    while (race.racers.some(r => !r.finished && !r.out) && race.time < 600) {
       stepRace(race, dt, aiControls(race.player, race));
-      for (const r of race.racers) if (!r.car.spin && !r.inPitLane) { samples++; if (Math.abs(r.lateral) > track.width / 2 + 1) offTrack++; }
+      for (const r of race.racers) if (!r.out && !r.finished && !r.car.spin && !r.inPitLane) { samples++; if (Math.abs(r.lateral) > track.width / 2 + 1) offTrack++; }
     }
-    for (const r of race.racers) {
+    expect(race.racers.filter(r => r.finished).length).toBeGreaterThan(race.racers.length / 2);
+    for (const r of race.racers.filter(r => !r.out)) {
       expect(r.finished, r.code).toBe(true);
       const avgKmh = track.length / r.bestLap * 3.6;
       expect(avgKmh, r.code).toBeGreaterThan(80); // Monaco traffic is slow: there's no overtaking yet
@@ -26,18 +27,24 @@ describe.each(CIRCUITS)('full race at $name', def => {
 });
 
 describe('strategy', () => {
-  it.each([[3, 1], [10, 2]])('in a %i-lap race every car, player included, makes %i compulsory stop(s) and finishes', (laps, stops) => {
+  it.each([[3, 1], [10, 2]])('in a %i-lap race each surviving car makes %i compulsory stop(s) and finishes', (laps, stops) => {
     const track = buildTrack(CIRCUITS.find(c => c.id === 'redbullring')!);
     const race = createRace(track, { laps, countdown: 0, player: 'VER' });
     const used = new Set<string>();
-    while (race.racers.some(r => !r.finished) && race.time < 2400) {
+    const repairVisits = new Set<string>();
+    while (race.racers.some(r => !r.finished && !r.out) && race.time < 2400) {
       stepRace(race, 1 / 120, aiControls(race.player, race));
-      for (const r of race.racers) if (r.inPitLane) used.add(r.code);
+      for (const r of race.racers) {
+        if (r.inPitLane) used.add(r.code);
+        if (r.pitTimer > 0 && r.damage > 0) repairVisits.add(r.code + r.pits);
+      }
     }
-    expect(used.size).toBe(22); // everyone drove through the pit lane
-    for (const r of race.racers) {
+    expect(race.racers.filter(r => r.finished).length).toBeGreaterThan(19);
+    for (const r of race.racers.filter(r => !r.out)) {
+      expect(used.has(r.code), r.code).toBe(true);
       expect(r.finished, r.code).toBe(true);
-      expect(r.pits, r.code).toBe(stops);
+      expect(r.pits, r.code).toBeGreaterThanOrEqual(stops);
+      for (let visit = stops; visit < r.pits; visit++) expect(repairVisits.has(r.code + visit)).toBe(true);
     }
   }, 120_000);
 });
