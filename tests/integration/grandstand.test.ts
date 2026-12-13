@@ -24,3 +24,12 @@ it('draws the same audience with less geometry when the camera moves away', () =
   expect(distant.fans).toBe(trackside.fans);
   expect(distant.triangles).toBeLessThan(trackside.triangles / 3);
 });
+
+
+it('keeps front-row seating above an uphill site with support down to the low end', () => {
+  const ground = (x: number) => x * .08;
+  const stand = makeGrandstand(Math.random, 'Spa-Francorchamps', true, ground);
+  const bounds = new THREE.Box3().setFromObject(stand);
+  expect(stand.position.y + .5).toBeGreaterThan(ground(33));
+  expect(bounds.min.y).toBeLessThanOrEqual(ground(-33));
+});

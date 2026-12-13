@@ -1,3 +1,4 @@
+import { setCrowdTime } from './grandstand';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -162,7 +163,14 @@ let driver = 'VER', difficulty = 3, laps = 15, startTyre = 1;
 function loadTrack(d: TrackDef) {
   if (def === d) return;
   def = d; track = buildTrack(d); relief = makeRelief(track);
-  if (world) { scene.remove(world); world.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
+  if (world) {
+    scene.remove(world);
+    world.traverse(o => {
+      const mesh = o as THREE.InstancedMesh;
+      if (mesh.isInstancedMesh) mesh.dispose();
+      mesh.geometry?.dispose();
+    });
+  }
   world = null;
   mapPath = makeMapPath(track);
   // the real surroundings (buildings, tunnels, forests) and landscape load per circuit; the scenery is built once they arrive
@@ -929,6 +937,7 @@ $('watch').onclick = () => {
 // --- loop ---
 let camYaw = 0, acc = 0, prev = performance.now(), menuSpin = 0;
 function frame(now: number) {
+  setCrowdTime(now / 1000);
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
   if (screen === 'menu') {
     menuSpin += dt * 0.05;

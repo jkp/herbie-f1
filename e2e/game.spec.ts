@@ -112,9 +112,19 @@ test('the intro cutscene names the Grand Prix and holds the start until it ends'
   await expect.poll(() => page.evaluate(() => (window as any).__game.race.phase)).toBe('racing');
 });
 
-test('the circuit has grandstands full of fans', async ({ page }) => {
-  await page.goto('/');
+test('the starting grandstand shows its detailed crowd as you drive past', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+  await page.goto('/?countdown=0');
+  await pickRace(page, { track: 'Silverstone', team: 'Williams', driver: 'Carlos Sainz' });
   await expect.poll(() => page.evaluate(() => (window as any).__game.stats().fans)).toBeGreaterThan(2000);
+  const standDetail = () => page.evaluate(() => (window as any).__game.three.scene.getObjectByName('spectators').getCurrentLevel());
+  await page.evaluate(() => (window as any).__game.place(60, 0));
+  await expect.poll(standDetail).toBe(0);
+  await page.evaluate(() => (window as any).__game.place(1900, 0));
+  await expect.poll(standDetail).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });
 
 test('a real driver sits in your car, and the pit crew time the stop', async ({ page }) => {

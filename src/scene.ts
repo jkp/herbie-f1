@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeGrandstand } from './grandstand';
 import { WHEELBASE } from './car';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -39,6 +40,40 @@ function noiseTexture(size: number, base: [number, number, number], spread: numb
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return tex;
 }
+// Across the ribbon, rubber accumulates in a soft band with finer tyre streaks.
+// Keep the grain in the same image so the road still uses a single draw.
+function roadTexture() {
+  const tex = noiseTexture(256, [72, 73, 75], 21, 1);
+  const g = (tex.image as HTMLCanvasElement).getContext('2d')!;
+  const band = g.createLinearGradient(0, 0, 256, 0);
+  for (const [u, opacity] of [[0, 0], [.26, 0], [.39, .15], [.49, .24], [.60, .17], [.75, 0], [1, 0]])
+    band.addColorStop(u, `rgba(18,20,23,${opacity})`);
+  g.fillStyle = band; g.fillRect(0, 0, 256, 256);
+  const rand = mulberry32(108);
+  for (let i = 0; i < 58; i++) {
+    const x = (rand() + rand() + 1) * 64, y = rand() * 256, length = 8 + rand() * 85;
+    g.strokeStyle = `rgba(15,17,20,${.03 + rand() * .09})`;
+    g.lineWidth = .4 + rand() * 1.1;
+    for (const start of [y, y - 256]) {
+      g.beginPath(); g.moveTo(x, start); g.lineTo(x + .7, start + length); g.stroke();
+    }
+  }
+  return tex;
+}
+
+function kerbTexture() {
+  const tex = noiseTexture(128, [231, 229, 224], 35, 67);
+  const g = (tex.image as HTMLCanvasElement).getContext('2d')!;
+  const rand = mulberry32(12);
+  for (let y = 0; y < 128; y += 16) {
+    g.fillStyle = 'rgba(38,35,31,.23)'; g.fillRect(0, y, 128, 2);
+    g.fillStyle = 'rgba(255,255,250,.36)'; g.fillRect(0, y + 2, 128, 1);
+  }
+  for (let i = 0; i < 180; i++) {
+    g.fillStyle = 'rgba(52,48,46,.2)'; g.fillRect(rand() * 128, rand() * 128, 1 + rand() * 3, rand() * 8);
+  }
+  return tex;
+}
 function textTexture(text: string, bg: string, fg: string, w = 512, h = 128) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d')!;
@@ -50,6 +85,7 @@ function textTexture(text: string, bg: string, fg: string, w = 512, h = 128) {
 }
 let texCache: Record<string, THREE.Texture> | null = null;
 const textures = () => texCache ??= {
+  road: roadTexture(), kerb: kerbTexture(),
   asphalt: noiseTexture(256, [64, 66, 70], 26, 1),
   grass: noiseTexture(256, [74, 128, 56], 22, 2, 4),
   gravel: noiseTexture(128, [196, 176, 136], 50, 3),
@@ -146,36 +182,6 @@ export function standSpots(t: Track) {
     tryAt(t.cum[i] + 60, turn > 0 ? -1 : 1);
   }
   return spots;
-}
-
-/** Tiered grandstand with a roof and a seated crowd; front faces +z towards the track (local). */
-function grandstand(rnd: () => number, fans: { m: THREE.Matrix4; shirt: THREE.Color; skin: THREE.Color }[], at: THREE.Matrix4) {
-  const g = new THREE.Group(), rows = 12, len = 70;
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.9 });
-  const seat = new THREE.MeshStandardMaterial({ color: [0x1d4ed8, 0xdc2626, 0x6b7280][Math.floor(rnd() * 3)], roughness: 0.7 });
-  for (let r = 0; r < rows; r++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(len, 0.6 * (r + 1), 0.9), concrete);
-    step.position.set(0, 0.3 * (r + 1), -r * 0.9); step.castShadow = step.receiveShadow = true; g.add(step);
-    const seats = new THREE.Mesh(new THREE.BoxGeometry(len - 1, 0.18, 0.4), seat);
-    seats.position.set(0, 0.6 * (r + 1) + 0.09, -r * 0.9 - 0.15); g.add(seats);
-    for (let k = 0; k < 64; k++) {
-      if (rnd() < 0.12) continue; // a few empty seats
-      const local = new THREE.Matrix4().makeTranslation(-len / 2 + 1 + k * ((len - 2) / 63) + (rnd() - 0.5) * 0.2, 0.6 * (r + 1) + 0.18, -r * 0.9 - 0.1);
-      fans.push({
-        m: at.clone().multiply(local),
-        shirt: new THREE.Color().setHSL(rnd(), 0.6 + rnd() * 0.3, 0.35 + rnd() * 0.3),
-        skin: new THREE.Color().setHSL(0.07, 0.4 + rnd() * 0.2, 0.25 + rnd() * 0.5),
-      });
-    }
-  }
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(len + 4, 0.4, rows * 0.9 + 3), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.5, metalness: 0.3 }));
-  roof.position.set(0, 0.6 * rows + 5, -rows * 0.45 + 0.5); roof.rotation.x = -0.08; roof.castShadow = true; g.add(roof);
-  for (let k = 0; k <= 4; k++) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.6 * rows + 5, 8), concrete);
-    col.position.set(-len / 2 + k * len / 4, (0.6 * rows + 5) / 2, -rows * 0.9); g.add(col);
-  }
-  g.applyMatrix4(at);
-  return g;
 }
 
 /** Real surroundings from OpenStreetMap: building footprints `[height, x0, z0, x1, z1, …]` and tunnel ranges `[s0, s1]`. */
@@ -417,15 +423,26 @@ export function buildWorld(t: Track, city: City = { buildings: [], tunnels: [] }
   const trap = (k: number) => (i: number) => Math.min(w + runoff * 0.75, t.room[k][i] - 0.5);
   world.add(strip(t, -w - 2, i => -trap(0)(i), up(0.008), gravel, i => t.curvature[i] > 1 / 150 && turnSign(i) > 0 && trap(0)(i) > w + 3, undefined, 4));
   world.add(strip(t, w + 2, trap(1), up(0.008), gravel, i => t.curvature[i] > 1 / 150 && turnSign(i) < 0 && trap(1)(i) > w + 3, undefined, 4));
-  world.add(strip(t, -w, w, up(0.02), new THREE.MeshStandardMaterial({ map: tex.asphalt, roughness: 0.85, name: 'asphalt' }), undefined, undefined, 6));
+  const road = strip(t, -w, w, up(.02), new THREE.MeshStandardMaterial({ map: tex.road, roughness: .85, name: 'asphalt' }), undefined, undefined, 14);
+  // Ease the worn band towards each apex. Shift both ends of adjacent quads equally.
+  const line = Array.from(t.xs, (_, i) => {
+    const turn = Math.sin(headingAt(t, (i + 12) % t.n) - headingAt(t, (i - 12 + t.n) % t.n));
+    return Math.max(-.23, Math.min(.23, turn * .36));
+  });
+  const uv = road.geometry.attributes.uv;
+  for (let i = 0; i < t.n; i++) {
+    const j = (i + 1) % t.n;
+    for (const [k, section] of [i, i, j, i, j, j].entries()) uv.setX(i * 6 + k, uv.getX(i * 6 + k) - line[section]);
+  }
+  world.add(road);
   const paint = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
   world.add(strip(t, -w + 0.3, -w + 0.55, up(0.03), paint));
   world.add(strip(t, w - 0.55, w - 0.3, up(0.03), paint));
   const white = new THREE.Color(0xf2f2f2), red = new THREE.Color(0xd21f1f), black = new THREE.Color(0x111111);
-  const kerbMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
+  const kerbMat = new THREE.MeshStandardMaterial({ map: tex.kerb, vertexColors: true, roughness: 0.72 });
   const kerbCol = (i: number) => ((i >> 1) % 2 ? red : white);
-  world.add(strip(t, -w - 1.4, -w, up(0.05), kerbMat, isCorner, kerbCol));
-  world.add(strip(t, w, w + 1.4, up(0.05), kerbMat, isCorner, kerbCol));
+  world.add(strip(t, -w - 1.4, -w, up(0.05), kerbMat, isCorner, kerbCol, 3.2));
+  world.add(strip(t, w, w + 1.4, up(0.05), kerbMat, isCorner, kerbCol, 3.2));
   // chequered start/finish line: two rows of ten squares
   const chequer = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   for (let k = 0; k < 10; k++) {
@@ -463,11 +480,8 @@ export function buildWorld(t: Track, city: City = { buildings: [], tunnels: [] }
     world.add(board);
   }
 
-  // grandstands full of fans; one crowd mesh per stand so stands out of view are culled
+  // Each grandstand and its spectators face the circuit.
   const rnd = mulberry32(11);
-  const bodyGeo = new THREE.BoxGeometry(0.45, 0.62, 0.32); bodyGeo.translate(0, 0.31, 0);
-  const headGeo = new THREE.IcosahedronGeometry(0.13, 0); headGeo.translate(0, 0.78, 0);
-  const shirtMat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), skinMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
   let fanCount = 0;
   const stands = standSpots(t);
   for (const sp of stands) {
@@ -479,13 +493,10 @@ export function buildWorld(t: Track, city: City = { buildings: [], tunnels: [] }
       const v = new THREE.Vector3(lx, 0, lz).applyQuaternion(q); return relief.groundY(sp.x + v.x, sp.z + v.z);
     }));
     const at = new THREE.Matrix4().compose(new THREE.Vector3(sp.x, base - 0.2, sp.z), q, new THREE.Vector3(1, 1, 1));
-    const fans: { m: THREE.Matrix4; shirt: THREE.Color; skin: THREE.Color }[] = [];
-    world.add(grandstand(rnd, fans, at));
-    const bodies = new THREE.InstancedMesh(bodyGeo, shirtMat, fans.length), heads = new THREE.InstancedMesh(headGeo, skinMat, fans.length);
-    fans.forEach((f, k) => { bodies.setMatrixAt(k, f.m); heads.setMatrixAt(k, f.m); bodies.setColorAt(k, f.shirt); heads.setColorAt(k, f.skin); });
-    for (const m of [bodies, heads]) { m.computeBoundingSphere(); m.name = 'crowd'; }
-    world.add(bodies, heads);
-    fanCount += fans.length;
+    const onStraight = sp.s < 220 || sp.s > t.length - 220;
+    const stand = makeGrandstand(rnd, t.name, onStraight || rnd() < .45);
+    stand.applyMatrix4(at); world.add(stand);
+    fanCount += stand.userData.fans;
   }
   world.userData.fans = fanCount;
 
