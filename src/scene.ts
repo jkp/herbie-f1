@@ -488,14 +488,14 @@ export function buildWorld(t: Track, city: City = { buildings: [], tunnels: [] }
     // face the track: local +z must point at it
     const p = project(t, sp.x, sp.z), toTrack = p.lateral > 0 ? sp.heading - Math.PI / 2 : sp.heading + Math.PI / 2;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - toTrack);
-    // standing on the lowest ground under it
-    const base = Math.min(...[[-36, 1], [36, 1], [-36, -12], [36, -12], [0, -6]].map(([lx, lz]) => {
-      const v = new THREE.Vector3(lx, 0, lz).applyQuaternion(q); return relief.groundY(sp.x + v.x, sp.z + v.z);
-    }));
-    const at = new THREE.Matrix4().compose(new THREE.Vector3(sp.x, base - 0.2, sp.z), q, new THREE.Vector3(1, 1, 1));
     const onStraight = sp.s < 220 || sp.s > t.length - 220;
-    const stand = makeGrandstand(rnd, t.name, onStraight || rnd() < .45);
-    stand.applyMatrix4(at); world.add(stand);
+    const sample = new THREE.Vector3();
+    const stand = makeGrandstand(rnd, t.name, onStraight || rnd() < .45, (x, z) => {
+      sample.set(x, 0, z).applyQuaternion(q);
+      return relief.groundY(sp.x + sample.x, sp.z + sample.z);
+    });
+    stand.position.x = sp.x; stand.position.z = sp.z; stand.quaternion.copy(q);
+    world.add(stand);
     fanCount += stand.userData.fans;
   }
   world.userData.fans = fanCount;

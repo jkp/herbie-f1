@@ -239,11 +239,24 @@ function terrace(aisles: number[], covered: boolean) {
   return mergeGeometries(parts)!;
 }
 
-export function makeGrandstand(rnd: () => number, circuit: string, covered = true) {
+export function makeGrandstand(rnd: () => number, circuit: string, covered = true, groundAt = (_x: number, _z: number) => 0) {
   const supporterColours: Record<string, number> = { Monza: 0xbf262c, Zandvoort: 0xed842f, Silverstone: 0xda712d, Interlagos: 0xe8be3e };
   const { seats, aisles } = layOutStand(rnd, supporterColours[circuit] ?? 0x455e78);
   const stand = new THREE.Group();
   stand.name = 'grandstand';
+  // Keep the first tread in each aisle clear of the hill while allowing soil below the higher rows.
+  let base = -Infinity, low = Infinity;
+  for (let r = 0; r < rows; r++) {
+    for (let x = -34; x <= 34; x += 4) {
+      const y = groundAt(x, (.5 - r) * tread);
+      base = Math.max(base, y - r * rise); low = Math.min(low, y);
+    }
+  }
+  stand.position.y = base;
+  const depth = base - low + .2;
+  const footing = new THREE.Mesh(coloured(new THREE.BoxGeometry(68, depth, rows * tread), 0x96948e), structureMaterial);
+  footing.position.set(0, -depth / 2, -(rows - 1) * tread / 2);
+  footing.receiveShadow = true; stand.add(footing);
   if (!frames.has(covered)) frames.set(covered, terrace(aisles, covered));
   const frame = new THREE.Mesh(frames.get(covered)!, structureMaterial);
   frame.castShadow = frame.receiveShadow = true; stand.add(frame);
