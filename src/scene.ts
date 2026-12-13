@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WHEELBASE } from './car';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -43,7 +44,7 @@ function textTexture(text: string, bg: string, fg: string, w = 512, h = 128) {
   const g = c.getContext('2d')!;
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
   g.fillStyle = fg; g.font = `900 ${h * 0.62}px "Titillium Web", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, w / 2, h / 2 + 4);
+  g.fillText(text, w / 2, h / 2 + 4, w * 0.94);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -183,10 +184,17 @@ export interface City { buildings: number[][]; tunnels: number[][]; forests?: nu
 function facadeTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#d8d8d8'; g.fillRect(0, 56, 64, 8); // floor band
-  g.fillStyle = '#4a5866'; g.fillRect(14, 14, 36, 34); // window
-  g.fillStyle = '#6b7c8c'; g.fillRect(14, 14, 36, 8);  // sky reflection
+  // A recessed window bay, with stone courses, shaded reveals and a projecting sill.
+  g.fillStyle = '#e7e3dc'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#d3cfc8';
+  for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 1);
+  g.fillStyle = '#958e86'; g.fillRect(11, 11, 42, 41);
+  const glass = g.createLinearGradient(14, 14, 42, 48);
+  glass.addColorStop(0, '#a5c4d4'); glass.addColorStop(0.55, '#6c8598'); glass.addColorStop(1, '#384953');
+  g.fillStyle = glass; g.fillRect(14, 14, 36, 34);
+  g.fillStyle = '#e2dcd0'; g.fillRect(31, 14, 2, 34); g.fillRect(14, 23, 36, 2);
+  g.fillStyle = '#b7b1a7'; g.fillRect(8, 51, 48, 4);
+  g.fillStyle = '#faf4e8'; g.fillRect(8, 48, 48, 3);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -197,6 +205,7 @@ function buildCity(buildings: number[][], urban: boolean, rnd: () => number, gro
   const roof = { pos: [] as number[], nrm: [] as number[], col: [] as number[] };
   const palette = (urban ? [0xf3e6c8, 0xe9cfa3, 0xf2d0b5, 0xffffff, 0xe8dcc4, 0xd9b38c, 0xf5e1a4, 0xf0c8a0] : [0xd6d3cd, 0xbfb8ad, 0xe5e1da, 0xa8a29e, 0xc9c2b8]).map(c => new THREE.Color(c));
   const roofCols = [0x8a8580, 0x6f6a66, 0xa0522d, 0x9c9894].map(c => new THREE.Color(c));
+  const roofUnits: THREE.Matrix4[] = [];
   for (const b of buildings) {
     const h = b[0], pts: [number, number][] = [];
     for (let k = 1; k < b.length; k += 2) pts.push([b[k], b[k + 1]]);
@@ -204,6 +213,7 @@ function buildCity(buildings: number[][], urban: boolean, rnd: () => number, gro
     const col = h > 40 ? new THREE.Color(0xaebfcc) : palette[Math.floor(rnd() * palette.length)];
     // on a slope: the base at the lowest ground under the footprint (sunk a little), the roof the building's height above the middle
     const gs = pts.map(([x, z]) => ground(x, z)), y0 = Math.min(...gs) - 1, top = (Math.min(...gs) + Math.max(...gs)) / 2 + h;
+    const bayWidth = h > 40 ? 2.6 : h < 12 ? 5 : 3.8;
     let u = 0;
     for (let k = 0; k < pts.length; k++) {
       const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length], len = Math.hypot(bx - ax, bz - az);
@@ -217,12 +227,31 @@ function buildCity(buildings: number[][], urban: boolean, rnd: () => number, gro
       const order = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
       for (const i of order) {
         const [x, y, z, uu] = quad[i];
-        wall.pos.push(x, y, z); wall.nrm.push(nx, 0, nz); wall.uv.push(uu / 4, (y - top) / 3.3); wall.col.push(col.r, col.g, col.b);
+        wall.pos.push(x, y, z); wall.nrm.push(nx, 0, nz); wall.uv.push(uu / bayWidth, (y - top) / 3.3); wall.col.push(col.r, col.g, col.b);
       }
       u += len;
     }
     const contour = pts.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(contour, []);
     const rc = urban || h < 12 ? roofCols[Math.floor(rnd() * roofCols.length)] : roofCols[0];
+    // Place the rooftop plant inside a roof triangle, even on concave footprints.
+    if (h > 9 && tris.length) {
+      let room = 0, x = 0, z = 0;
+      for (const tri of tris) {
+        const [a, b, c] = tri.map(i => pts[i]);
+        const edge = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+        const ab = edge(a, b), bc = edge(b, c), ca = edge(c, a), perimeter = ab + bc + ca;
+        const radius = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / perimeter;
+        if (radius > room) {
+          room = radius;
+          x = (a[0] * bc + b[0] * ca + c[0] * ab) / perimeter;
+          z = (a[1] * bc + b[1] * ca + c[1] * ab) / perimeter;
+        }
+      }
+      if (room > 1.6) {
+        const width = Math.min(5, room * 1.3);
+        roofUnits.push(new THREE.Matrix4().makeScale(width, 1.3, width * 0.65).setPosition(x, top + 0.65, z));
+      }
+    }
     for (const [i0, i1, i2] of tris) {
       const [a, bb, c] = [pts[i0], pts[i1], pts[i2]];
       // up-facing: (b - a) × (c - a) must have +y, i.e. clockwise in (x, z)
@@ -242,7 +271,10 @@ function buildCity(buildings: number[][], urban: boolean, rnd: () => number, gro
   const roofs = new THREE.Mesh(geo(roof), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   walls.castShadow = roofs.castShadow = true; walls.receiveShadow = roofs.receiveShadow = true;
   walls.name = 'buildings';
-  return [walls, roofs];
+  const units = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: 0x9b9e9f, roughness: 0.65, metalness: 0.25 }), roofUnits.length);
+  roofUnits.forEach((matrix, i) => units.setMatrixAt(i, matrix));
+  units.castShadow = units.receiveShadow = true;
+  return [walls, roofs, units];
 }
 
 /** A covered section: walls, a lit ceiling and the structure on top. */
@@ -625,9 +657,25 @@ export async function loadCarModel() {
 }
 export const carModelLoaded = () => !!carModel;
 
-/** F1 car in the team's 2022 colours, nose along +x. */
+const sponsorPanel = new THREE.PlaneGeometry(0.82, 0.14);
+const wingSponsors = new Map<Team, THREE.MeshStandardMaterial>();
+
+/** F1 car in the team's 2026 colours, nose along +x. */
 export function makeCar(team: Team, number: number) {
-  return carModel ? modelCar(carModel, team, number) : proceduralCar(team, number);
+  const car = carModel ? modelCar(carModel, team, number) : proceduralCar(team, number);
+  let material = wingSponsors.get(team);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ map: textTexture(team.sponsor, '#16171a', '#ffffff', 768, 128), roughness: 0.55 });
+    wingSponsors.set(team, material);
+  }
+  const decal = new THREE.Mesh(sponsorPanel, material);
+  decal.rotation.order = 'YXZ';
+  decal.rotation.set(-0.8, -Math.PI / 2, 0);
+  decal.position.set(carModel ? -2.39 : -2.23, carModel ? 0.975 : 1.02, 0);
+  car.add(decal);
+  // Both base meshes have a 3.6 m wheelbase and a 2 m track envelope.
+  car.scale.set(WHEELBASE / 3.6, 1, 1.9 / 2);
+  return car;
 }
 
 const numberContrast = (acc: number) => (new THREE.Color(acc).getHSL({ h: 0, s: 0, l: 0 }).l > 0.5 ? '#111' : '#fff');
