@@ -89,18 +89,6 @@
     .credit a { color: var(--dim); }
     .lede { color: var(--dim); margin: -8px 0 16px; font-size: 17px; max-width: 640px; }
     .lede b { color: var(--text); }
-    .form { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
-    .form label { display: flex; flex-direction: column; gap: 6px; text-align: left; color: var(--dim); font-size: 14px; font-weight: 600; }
-    .form input { font: inherit; font-size: 20px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25);
-      background: var(--panel); color: var(--text); width: 260px; }
-    .form input[type=number] { width: 140px; }
-    .error { color: #f87171; min-height: 1.4em; margin: 0 0 6px; font-weight: 600; }
-    .hub { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; }
-    .hub .card { min-width: 260px; }
-    .hub .card big { font-size: 26px; font-weight: 900; line-height: 1.1; }
-    #standings td { padding: 3px 10px; text-align: left; font-variant-numeric: tabular-nums; }
-    #standings tr.me td { color: #facc15; font-weight: 700; }
-    #standings td.pts { text-align: right; font-weight: 700; }
     .tablewrap { max-height: 60vh; overflow-y: auto; }
     #results td.team { color: var(--dim); font-size: 15px; }
     .overlay .go { margin-top: 26px; font-size: 22px; font-weight: 700; animation: pulse 1.4s infinite; }
@@ -142,10 +130,6 @@
     #tyrebtns button { font: 700 20px 'Titillium Web', system-ui, sans-serif; color: #fff; background: #1f2937; border: 4px solid; border-radius: 999px;
       width: 80px; height: 80px; touch-action: manipulation; cursor: pointer; }
     #tyrebtns button[aria-pressed=true] { background: #475569; box-shadow: 0 0 0 3px #fff; }
-    .looks { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; }
-    #c-avatar { width: 200px; height: 250px; border-radius: 14px; background: radial-gradient(circle at 50% 35%, #2b3242, #11141b); }
-    .swatches button { width: 40px; height: 40px; padding: 0 !important; }
-    .swatches button[aria-pressed=true] { box-shadow: 0 0 0 3px #facc15; }
     .overlay { overflow-y: auto; justify-content: safe center; }
     .hidden { display: none !important; }
     @media (max-width: 700px) { #tower { display: none; } #map { display: none; } }
@@ -188,11 +172,10 @@
 
   <div id="menu" class="overlay">
     <section id="home">
-      <h1>HERBIE <span>F1</span></h1>
+      <h1>HERBIE <span>F1</span> 2026</h1>
       <h2>Main menu</h2>
       <div class="stack">
         <button id="race-btn" class="primary">Quick race</button>
-        <button id="career-btn" class="primary">Career</button>
       </div>
       <div class="keys">
         <b>↑ / W</b><span>Throttle</span>
@@ -221,63 +204,6 @@
       <div id="driverlist" class="choices"></div>
       <button class="back" data-back="teams">Back</button>
     </section>
-    <section id="career-new" class="hidden">
-      <h2 class="step">New career</h2>
-      <p class="lede">You're a 17-year-old rookie. Win races and the big teams will come calling.</p>
-      <div class="form">
-        <label>Driver name <input id="c-name" maxlength="20" autocomplete="off" /></label>
-        <label>Race number <input id="c-number" type="number" min="2" max="99" inputmode="numeric" value="17" /></label>
-      </div>
-      <div class="looks">
-        <canvas id="c-avatar" width="240" height="300" aria-label="Your driver"></canvas>
-        <div>
-          <h3>Skin tone</h3>
-          <div id="c-skin" class="pills swatches"></div>
-          <h3>Hair</h3>
-          <div id="c-hair" class="pills"></div>
-          <h3>Hair colour</h3>
-          <div id="c-haircol" class="pills"></div>
-        </div>
-      </div>
-      <h3>Difficulty</h3>
-      <div id="c-diff" class="pills"></div>
-      <h3>Race length</h3>
-      <div id="c-laps" class="pills"></div>
-      <p id="career-error" class="error" role="alert"></p>
-      <button id="c-next" class="primary">Next</button>
-      <button class="back" data-back="home">Back</button>
-    </section>
-    <section id="career-team" class="hidden">
-      <h2 class="step">Choose your first team</h2>
-      <div id="c-teamlist" class="choices"></div>
-      <button class="back" data-back="career-new">Back</button>
-    </section>
-    <section id="career-hub" class="hidden">
-      <h2 class="step">Career</h2>
-      <div class="hub">
-        <div class="card" id="hub-info"></div>
-        <div class="card" id="hub-next"></div>
-      </div>
-      <h3>Starting tyres</h3>
-      <div id="hub-tyres" class="pills"></div>
-      <h3>Time of day</h3>
-      <div id="hub-time" class="pills"></div>
-      <h3>Weather</h3>
-      <div id="hub-weather" class="pills"></div>
-      <button id="hub-race" class="primary">Race</button>
-      <h3>Drivers' championship</h3>
-      <div class="tablewrap"><table id="standings"></table></div>
-      <div class="stack row">
-        <button class="back" data-back="home">Main menu</button>
-        <button class="back" id="hub-reset">Start a new career</button>
-      </div>
-    </section>
-    <section id="season-review" class="hidden">
-      <h2 class="step">Season review</h2>
-      <p id="review-info" class="lede"></p>
-      <h3>Contract offers</h3>
-      <div id="offerlist" class="choices"></div>
-    </section>
     <section id="settings" class="hidden">
       <h2 class="step">Race settings</h2>
       <h3>Difficulty</h3>
@@ -302,7 +228,6 @@
     <div class="tablewrap"><table><tbody id="resrows"></tbody></table></div>
     <div class="stack row">
       <button id="again" class="primary">Race again</button>
-      <button id="continue" class="primary hidden">Continue</button>
       <button id="watch" class="secondary">Watch replay</button>
       <button id="home-btn" class="secondary">Main menu</button>
     </div>

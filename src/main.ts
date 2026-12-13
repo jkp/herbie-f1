@@ -11,16 +11,15 @@ import { CIRCUITS } from './circuits';
 import { TEAMS, type Team } from './grid';
 import { createRace, stepRace, standings, DIFFICULTIES, COMPOUNDS, PIT, tyreLife, type Race } from './race';
 import { makeCrew, makePodium, PODIUM_STEPS } from './scene';
-import { People, SKIN_TONES, HAIRSTYLES, HAIR_COLOURS, type Person, type PersonStyle } from './people';
+import { People, type Person } from './people';
 import { pitTimeline } from './pitstop';
 import { reachWith } from './ik';
 import { wheelAngle, tiltSteer } from './tilt';
-import { type Look, CALENDAR, championship, newCareer, nextSeason, numberProblem, offers, recordRace, rookieOf, seasonOver, type Career } from './career';
 import { pitBox } from './race';
 import { gearFor, maxSteerAngle, type Controls } from './car';
 import { buildWorld, buildFloodlights, makeCar, makeRain, loadCarModel, carModelLoaded, type City } from './scene';
 import { makeRelief, type Relief, type Terrain } from './relief';
-import { boxAt, type Racer } from './race';
+import { type Racer } from './race';
 import { makeReplay, type Frame } from './replay';
 
 const params = new URLSearchParams(location.search);
@@ -182,9 +181,7 @@ let camMode = 0; // 0 chase, 1 cockpit, 2 TV
 function clearCars() { carMeshes.forEach(m => scene.remove(m)); carMeshes = []; }
 function newRace() {
   clearCars();
-  race = career && mode === 'career'
-    ? createRace(track, { ...OPTS, player: career.code, difficulty: career.difficulty, laps: career.laps, rookie: rookieOf(career), tyre: startTyre, weather })
-    : createRace(track, { ...OPTS, player: driver, difficulty, laps, tyre: startTyre, weather });
+  race = createRace(track, { ...OPTS, player: driver, difficulty, laps, tyre: startTyre, weather });
   applyConditions(timeOfDay, weather);
   carMeshes = race.racers.map(r => {
     const m = makeCar(r.team, r.number);
@@ -201,7 +198,7 @@ function newRace() {
 }
 
 // --- menus: home → track → car → driver → race ---
-const MENU_SCREENS = ['home', 'tracks', 'teams', 'drivers', 'settings', 'career-new', 'career-team', 'career-hub', 'season-review'];
+const MENU_SCREENS = ['home', 'tracks', 'teams', 'drivers', 'settings'];
 function showMenu(id: string) {
   screen = 'menu';
   document.body.classList.add('menu');
@@ -213,7 +210,6 @@ function showMenu(id: string) {
 function startRace() {
   newRace(); screen = 'race';
   document.body.classList.remove('menu'); $('menu').classList.add('hidden'); $('results').classList.add('hidden');
-  if (mode === 'quick') introSub = '';
   audio.start();
   playIntro();
 }
@@ -266,100 +262,8 @@ function renderSettings() {
   skyPills('timelist', 'weatherlist');
 }
 $('start-btn').onclick = startRace;
-$('race-btn').onclick = () => { mode = 'quick'; showMenu('tracks'); };
+$('race-btn').onclick = () => { showMenu('tracks'); };
 
-// --- career ---
-const SAVE = 'herbie-f1-career';
-let mode: 'quick' | 'career' = 'quick';
-let career: Career | null = (() => { try { return JSON.parse(localStorage.getItem(SAVE) ?? 'null'); } catch { return null; } })();
-function saveCareer() { try { if (career) localStorage.setItem(SAVE, JSON.stringify(career)); else localStorage.removeItem(SAVE); } catch { /* private mode: career lasts this visit */ } }
-const draft = { difficulty: 3, laps: 15, look: { skin: 0, hair: 0, hairColor: 0 } as Look };
-/** How a driver with this look appears out of the car, in a team's colours. */
-const lookStyle = (look: Look, suit: number, gloves = 0x16171a): PersonStyle =>
-  ({ suit, gloves, skin: SKIN_TONES[look.skin], hair: look.hair, hairColor: HAIR_COLOURS[look.hairColor].color });
-function renderCareerNew() {
-  const L = draft.look, again = renderCareerNew;
-  pills('c-hair', HAIRSTYLES, L.hair, i => { L.hair = i; }, again);
-  pills('c-haircol', HAIR_COLOURS.map(c => c.name), L.hairColor, i => { L.hairColor = i; }, again);
-  pills('c-skin', SKIN_TONES.map(() => ''), L.skin, i => { L.skin = i; }, again);
-  [...$('c-skin').children].forEach((b, i) => { (b as HTMLElement).style.background = hex(SKIN_TONES[i]); b.setAttribute('aria-label', `Skin tone ${i + 1}`); });
-  pills('c-diff', DIFFICULTIES.map(d => d.name), draft.difficulty, i => { draft.difficulty = i; }, renderCareerNew);
-  pills('c-laps', LAP_CHOICES.map(n => `${n} laps`), LAP_CHOICES.indexOf(draft.laps), i => { draft.laps = LAP_CHOICES[i]; }, renderCareerNew);
-}
-$('career-btn').onclick = () => {
-  mode = 'career';
-  if (career) return showHub();
-  renderCareerNew(); $('career-error').textContent = ''; showMenu('career-new'); $('c-name').focus();
-};
-$('c-next').onclick = () => {
-  const name = ($('c-name') as HTMLInputElement).value.trim(), num = Number(($('c-number') as HTMLInputElement).value);
-  const problem = !name ? 'Type your driver name.' : numberProblem(num);
-  $('career-error').textContent = problem ?? '';
-  if (problem) return;
-  $('c-teamlist').replaceChildren(...TEAMS.map(t => teamCard(t, () => {
-    career = newCareer({ name, number: num, team: t.name, difficulty: draft.difficulty, laps: draft.laps, look: { ...draft.look } });
-    saveCareer();
-    playContract(t, `Welcome to ${t.name}`, `${name} · #${num} · age 17 · season 1`);
-  }, esc(t.name), `Replace ${esc(t.drivers[1].name)}`)));
-  showMenu('career-team');
-};
-function showHub() {
-  const c = career!, next = CALENDAR[c.round], team = TEAMS.find(t => t.name === c.team)!;
-  const table = championship(c), pos = table.findIndex(e => e.code === c.code) + 1;
-  loadTrack(next);
-  $('hub-info').innerHTML = `<span class="livery" style="background:${hex(team.color)}"></span><big>${esc(c.name)} #${c.number}</big>
-    <small>${esc(c.team)} · Season ${c.season} · Age ${c.age}</small><small>Championship: P${pos} · ${c.points[c.code] ?? 0} pts</small>`;
-  $('hub-next').innerHTML = `${outline(next)}<b>${esc(next.gp)}</b><small>Round ${c.round + 1} of ${CALENDAR.length} · ${esc(next.name)} · ${c.laps} laps</small>`;
-  const hubTyres = () => tyrePills('hub-tyres', hubTyres); hubTyres();
-  skyPills('hub-time', 'hub-weather');
-  $('standings').innerHTML = table.map((e, k) => `<tr class="${e.code === c.code ? 'me' : ''}"><td>${k + 1}</td><td>${e.code}</td><td>${esc(e.name)}</td><td class="team">${esc(e.team)}</td><td class="pts">${e.points}</td></tr>`).join('');
-  showMenu('career-hub');
-}
-$('hub-race').onclick = () => {
-  const c = career!;
-  introSub = `Round ${c.round + 1} of ${CALENDAR.length} · ${def.name} · ${c.laps} laps`;
-  startRace();
-};
-$('hub-reset').onclick = () => {
-  if (!confirm('Start a new career? Your current one will be lost.')) return;
-  career = null; saveCareer(); $('career-btn').click();
-};
-function showReview() {
-  const c = career!, table = championship(c), pos = table.findIndex(e => e.code === c.code) + 1;
-  $('review-info').innerHTML = pos === 1
-    ? `<b>World Champion!</b> ${esc(c.name)} wins the season ${c.season} title with ${c.points[c.code]} points.`
-    : `Season ${c.season}: <b>P${pos}</b> in the championship with ${c.points[c.code] ?? 0} points.`;
-  const sign = (t: Team) => {
-    const moving = t.name !== c.team;
-    nextSeason(c, t.name); saveCareer();
-    if (moving) playContract(t, 'CONTRACT SIGNED', `${c.name} joins ${t.name} for season ${c.season}`);
-    else showHub();
-  };
-  const current = TEAMS.find(t => t.name === c.team)!;
-  $('offerlist').replaceChildren(
-    ...offers(c).map(n => TEAMS.find(t => t.name === n)!).map(t => teamCard(t, () => sign(t), `Sign for ${esc(t.name)}`, 'Wants you next season')),
-    teamCard(current, () => sign(current), `Stay at ${esc(current.name)}`, 'Another season with the team'));
-  showMenu('season-review');
-}
-$('continue').onclick = () => (seasonOver(career!) ? showReview() : showHub());
-
-function playContract(t: Team, title: string, sub: string) {
-  const car = makeCar(t, career?.number ?? 1), box = pitBox(track, TEAMS.indexOf(t)), y = relief.trackY(boxAt(TEAMS.indexOf(t)));
-  car.position.set(box.x, y, box.z); scene.add(car);
-  // the new signing, in the team's kit, next to the car
-  const me = people && career ? people.make(lookStyle(career.look ?? draft.look, t.livery[0], t.livery[1])) : null;
-  if (me) { me.root.position.set(box.x + Math.sin(box.heading) * 2.4, y, box.z - Math.cos(box.heading) * 2.4); me.root.rotation.y = Math.PI / 2 - box.heading + 0.6; me.play('Idle_Talking_Loop', 0); scene.add(me.root); }
-  playCut({
-    length: 6,
-    update(time) {
-      car.rotation.y = time * 0.6; me?.update(1 / 60);
-      const a = -box.heading + 0.8;
-      camera.position.set(box.x + Math.cos(a) * 8, y + 2.2, box.z + Math.sin(a) * 8);
-      camera.lookAt(box.x, y + 0.6, box.z);
-    },
-    end() { scene.remove(car); if (me) scene.remove(me.root); showHub(); },
-  }, title, sub);
-}
 document.querySelectorAll<HTMLElement>('[data-back]').forEach(b => { b.onclick = () => showMenu(b.dataset.back!); });
 $('again').onclick = startRace;
 $('home-btn').onclick = () => { clearCars(); showMenu('home'); };
@@ -587,10 +491,6 @@ function updateHud(dt: number) {
 function showResults() {
   const order = standings(race), pos = order.indexOf(race.player) + 1, winner = order[0];
   $('verdict').textContent = race.player.out ? `You crashed out of the ${def.gp}` : pos === 1 ? `You won the ${def.gp}!` : `You finished P${pos}`;
-  const inCareer = mode === 'career' && !!career;
-  if (inCareer) { recordRace(career!, order.map(r => r.code)); saveCareer(); }
-  $('again').classList.toggle('hidden', inCareer); $('home-btn').classList.toggle('hidden', inCareer);
-  $('continue').classList.toggle('hidden', !inCareer);
   $('resrows').innerHTML = order.map((r, k) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${k + 1}</td><td>${esc(r.name)}</td><td class="team">${esc(r.team.name)}</td><td>${
     r.out ? 'DNF' : r === winner ? fmt(r.finishTime) : r.finished ? `+${(r.finishTime - winner.finishTime).toFixed(3)}s` : `${r.completed}/${race.laps} laps`
   }</td><td>Best ${fmt(r.bestLap)}</td></tr>`).join('');
@@ -629,9 +529,8 @@ function playIntro() {
       camera.lookAt(me.x * e + p.x * (1 - e), me.y + 0.5, me.z * e + p.z * (1 - e));
     },
     end() { camPos.set(0, 0, 0); },
-  }, def.gp, introSub || `${def.name} · ${race.laps} laps`);
+  }, def.gp, `${def.name} · ${race.laps} laps`);
 }
-let introSub = '';
 
 function playPodium() {
   const top = standings(race).slice(0, 3), mine = top.indexOf(race.player);
@@ -639,7 +538,7 @@ function playPodium() {
   const podium = makePodium(top.map(r => r.color), !people);
   // the top three in their race suits: winner dancing, the others celebrating and chatting
   const celebrants = people ? top.map((r, k) => {
-    const m = people!.make(r.isPlayer && mode === 'career' && career ? lookStyle(career.look ?? draft.look, r.team.livery[0], r.team.livery[1]) : { suit: r.team.livery[0], gloves: r.team.livery[1] });
+    const m = people!.make({ suit: r.team.livery[0], gloves: r.team.livery[1] });
     const [z, h] = PODIUM_STEPS[k];
     m.root.position.set(0, h, z); m.root.rotation.y = Math.PI / 2; // model faces +z; podium front is +x
     m.play(['Dance_Loop', 'Jump_Loop', 'Idle_Talking_Loop'][k], 0); m.update(k * 0.7);
@@ -853,29 +752,6 @@ function updateDriver(dt: number) {
   }
 }
 
-// --- the career driver preview: its own little renderer beside the form ---
-const avatar = (() => {
-  let r: THREE.WebGLRenderer | null = null, person: Person | null = null, key = '', spin = 0;
-  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 240 / 300, 0.1, 20);
-  sc.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.4));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(1.5, 3, 2.5); sc.add(keyLight);
-  cam.position.set(0, 1.42, 2.3); cam.lookAt(0, 1.3, 0);
-  return {
-    update(dt: number) {
-      if (!people || $('career-new').classList.contains('hidden')) return;
-      r ??= new THREE.WebGLRenderer({ canvas: $('c-avatar') as HTMLCanvasElement, antialias: true, alpha: true });
-      r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
-      const k = JSON.stringify(draft.look);
-      if (k !== key) {
-        key = k; if (person) sc.remove(person.root);
-        person = people.make(lookStyle(draft.look, 0xe10600, 0x111111)); person.play('Idle_Loop', 0); sc.add(person.root);
-      }
-      spin += dt * 0.5; person!.root.rotation.y = Math.sin(spin) * 0.6;
-      person!.update(dt); r.render(sc, cam);
-    },
-  };
-})();
-
 // --- spray: misty puffs thrown up behind each car's rear wheels in the rain ---
 const spray = (() => {
   const N = 900, tex = (() => {
@@ -1062,7 +938,6 @@ function frame(now: number) {
     aimSun(p.x, p.z);
     if (cut) { cut.t += dt; cut.update(cut.t); if (cut.t >= cut.length) endCut(); }
     composer.render(dt);
-    avatar.update(dt);
     requestAnimationFrame(frame);
     return;
   }
