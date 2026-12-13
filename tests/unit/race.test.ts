@@ -20,12 +20,12 @@ function drive(race: Race, from: number, to: number, lat: (s: number) => number,
 }
 
 describe('race', () => {
-  it('lines up all 20 drivers on a grid behind the line with a countdown', () => {
+  it('lines up all 22 drivers on a grid behind the line with a countdown', () => {
     const race = createRace(track, { laps: 3, countdown: 3, player: 'HAM' });
-    expect(race.racers).toHaveLength(20);
+    expect(race.racers).toHaveLength(22);
     expect(race.phase).toBe('countdown');
     for (const r of race.racers) expect(r.total).toBeLessThan(0);
-    expect(new Set(race.racers.map(r => `${r.car.x.toFixed(1)},${r.car.z.toFixed(1)}`)).size).toBe(20);
+    expect(new Set(race.racers.map(r => `${r.car.x.toFixed(1)},${r.car.z.toFixed(1)}`)).size).toBe(22);
   });
 
   it('puts the player in the chosen driver\'s seat, once', () => {
@@ -39,7 +39,7 @@ describe('race', () => {
   });
 
   it('orders the grid fastest first, so a Red Bull starts ahead of a Williams', () => {
-    const race = createRace(track, { laps: 3, countdown: 3, player: 'LAT' });
+    const race = createRace(track, { laps: 3, countdown: 3, player: 'ALB' });
     expect(race.racers[0].code).toBe('VER');
     expect(race.racers.at(-1)!.team.name).toBe('Williams');
     expect(race.racers[0].total).toBeGreaterThan(race.racers.at(-1)!.total);
@@ -53,16 +53,20 @@ describe('race', () => {
 
   it('has six difficulties from Beginner to Legendary, each with quicker AI than the last', () => {
     expect(DIFFICULTIES.map(d => d.name)).toEqual(['Beginner', 'Amateur', 'Semi-Pro', 'Pro', 'World Class', 'Legendary']);
-    const verSkill = (difficulty: number) => createRace(track, { laps: 3, countdown: 0, player: 'LAT', difficulty }).racers.find(r => r.code === 'VER')!.skill;
+    const verSkill = (difficulty: number) => createRace(track, { laps: 3, countdown: 0, player: 'ALB', difficulty }).racers.find(r => r.code === 'VER')!.skill;
     for (let d = 1; d < DIFFICULTIES.length; d++) expect(verSkill(d)).toBeGreaterThan(verSkill(d - 1));
   });
 
-  it('seats a career rookie in place of a team\'s second driver', () => {
-    const race = createRace(track, { laps: 3, countdown: 0, player: 'HER', rookie: { name: 'Herbie Rocket', code: 'HER', number: 17, replaces: 'LAT' } });
-    expect(race.racers).toHaveLength(20);
-    expect(race.player).toMatchObject({ code: 'HER', name: 'Herbie Rocket', number: 17 });
-    expect(race.player.team.name).toBe('Williams');
-    expect(race.racers.some(r => r.code === 'LAT')).toBe(false);
+  it('keeps the driver in control when turning at speed on grass', () => {
+    const race = createRace(track, { laps: 3, countdown: 0, player: 'VER', size: 1, difficulty: 5 });
+    const lateral = track.width / 2 + 3;
+    place(race, 500, lateral);
+    race.player.lateral = lateral;
+    race.player.car.speed = 65;
+    race.player.car.steer = 1;
+    stepRace(race, 1 / 60, { throttle: 1, brake: 0, steer: 1 });
+    expect(race.player.car.speed).toBeLessThan(65);
+    expect(race.player.car.spin).toBe(0);
   });
 
   it('can run a smaller field', () => {

@@ -14,7 +14,7 @@ test('pick a track, car and driver, then drive off the grid', async ({ page }) =
   await page.keyboard.up('ArrowUp');
 
   expect(Number(await page.locator('#speed').textContent())).toBeGreaterThan(80);
-  await expect(page.locator('#pos')).toContainText('/20');
+  await expect(page.locator('#pos')).toContainText('/22');
   await expect(page.locator('#lap')).toContainText('1/15');
   const race = await page.evaluate(() => { const r = (window as any).__game.race; return { track: r.track.name, me: r.player.code, difficulty: r.difficulty }; });
   expect(race).toEqual({ track: 'Spa-Francorchamps', me: 'LEC', difficulty: 5 });
@@ -53,7 +53,7 @@ test('results screen offers race again and main menu', async ({ page }) => {
   await skipCutscene(page);
   await expect(page.getByRole('heading', { name: 'CHEQUERED FLAG' })).toBeVisible();
   await expect(page.locator('#verdict')).toContainText(/Italian Grand Prix|You finished P/);
-  await expect(page.locator('#resrows tr')).toHaveCount(20);
+  await expect(page.locator('#resrows tr')).toHaveCount(22);
 
   await page.getByRole('button', { name: 'Race again' }).click();
   await expect(page.locator('#results')).toBeHidden();
@@ -70,7 +70,7 @@ test('results screen offers race again and main menu', async ({ page }) => {
 
 test('drive into the pit lane: pick new tyres on the way in, the crew change them, then drive out', async ({ page }) => {
   await page.goto('/?countdown=0');
-  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Carlos Sainz', laps: 5 });
+  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Lewis Hamilton', laps: 5 });
   await intoPitLane(page);
   await page.keyboard.down('ArrowUp');
   await expect(page.locator('#tyrepick')).toBeVisible();
@@ -92,7 +92,7 @@ test('race settings offer 3 to 30 laps and a choice of starting tyres', async ({
 
 test('on Pro, arrows and a countdown show the way into the pit lane when you are called in', async ({ page }) => {
   await page.goto('/?countdown=0');
-  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Carlos Sainz', laps: 5 });
+  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Lewis Hamilton', laps: 5 });
   await page.evaluate(() => { const g = (window as any).__game, r = g.race; r.player.boxRequested = true; g.place(r.track.length - 700, 0); });
   await expect(page.locator('#pitinfo')).toContainText(/PIT ENTRY \d+ m/);
   expect(await page.evaluate(() => (window as any).__game.stats().pitArrows)).toBe(true);
@@ -134,7 +134,7 @@ test('a real driver sits in your car, and the pit crew time the stop', async ({ 
 
 test('on Beginner the car takes itself into the pits for the compulsory stop', async ({ page }) => {
   await page.goto('/?countdown=0');
-  await pickRace(page, { track: 'Bahrain', team: 'Alpine', driver: 'Fernando Alonso', difficulty: 'Beginner', laps: 3 });
+  await pickRace(page, { track: 'Bahrain', team: 'Aston Martin', driver: 'Fernando Alonso', difficulty: 'Beginner', laps: 3 });
   // lap 2 of 3 is the pit lap: jump to near the end of it
   await page.evaluate(() => { const g = (window as any).__game, r = g.race; g.place(r.track.length - 700, 0); r.player.completed = 1; r.player.total = r.track.length * 2 - 700; });
   await page.keyboard.down('ArrowUp');
@@ -176,7 +176,7 @@ test('the grid races the Blender-built car model once it has loaded', async ({ p
   await page.goto('/?countdown=0');
   await expect.poll(() => page.evaluate(() => (window as any).__game.stats().carModel), { timeout: 20_000 }).toBe(true);
   await pickRace(page, { track: 'Monza', team: 'Williams', driver: 'Alexander Albon', laps: 3 });
-  expect(await page.evaluate(() => (window as any).__game.stats().blenderCars)).toBe(20);
+  expect(await page.evaluate(() => (window as any).__game.stats().blenderCars)).toBe(22);
   await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(1500);
   await page.keyboard.up('ArrowUp');

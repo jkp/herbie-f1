@@ -21,7 +21,7 @@ test('race on an iPad with on-screen controls', async ({ page }) => {
 
   await page.goto('/?countdown=0');
   await expect(page.locator('#touch')).toBeHidden(); // not over the menu
-  await pickRace(page, { track: 'Silverstone', team: 'Mercedes', driver: 'Lewis Hamilton' }, true);
+  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Lewis Hamilton' }, true);
   await expect(page.locator('#touch')).toBeVisible();
 
   const heading0 = await page.evaluate(() => (window as any).__game.race.player.car.heading);
@@ -47,7 +47,7 @@ test('race on an iPad with on-screen controls', async ({ page }) => {
 
 test('TILT steers by turning the iPad like a steering wheel', async ({ page }) => {
   await page.goto('/?countdown=0');
-  await pickRace(page, { track: 'Silverstone', team: 'Mercedes', driver: 'Lewis Hamilton' }, true);
+  await pickRace(page, { track: 'Silverstone', team: 'Ferrari', driver: 'Lewis Hamilton' }, true);
   // a reading of the iPad held upright, turned clockwise by `turn` degrees
   const motion = (turn: number) => page.evaluate(turn => {
     const f = turn * Math.PI / 180, a = (screen.orientation?.angle ?? 0) * Math.PI / 180, sx = -Math.sin(f) * 9.81, sy = Math.cos(f) * 9.81;

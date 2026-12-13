@@ -4,7 +4,7 @@ import { CIRCUITS } from '../../src/circuits';
 import { createRace, stepRace } from '../../src/race';
 import { aiControls } from '../../src/ai';
 
-// The whole 20-car field, player included, driven by the AI.
+// The whole 22-car field, player included, driven by the AI.
 describe.each(CIRCUITS)('full race at $name', def => {
   it('every car finishes 2 laps at a sane pace and stays on the circuit, unless spun off or in the pits for repairs', () => {
     const track = buildTrack(def);
@@ -34,7 +34,7 @@ describe('strategy', () => {
       stepRace(race, 1 / 120, aiControls(race.player, race));
       for (const r of race.racers) if (r.inPitLane) used.add(r.code);
     }
-    expect(used.size).toBe(20); // everyone drove through the pit lane
+    expect(used.size).toBe(22); // everyone drove through the pit lane
     for (const r of race.racers) {
       expect(r.finished, r.code).toBe(true);
       expect(r.pits, r.code).toBe(stops);
